@@ -302,7 +302,7 @@ Not yet confirmed on the Pro2.
   Queries still answer when a setting is locked: in Dolby Vision gamma reads
   2.2, so the value does not show the lock.
 - **Standby:** after `%1POWR 0` the projector leaves the network within
-  about 30 seconds (no greeting, no replies); light standby as on the Pro2
+  about 20 seconds (no greeting, no replies); light standby as on the Pro2
   was never seen. Wake-on-Wi-Fi shortly afterwards works every time, and the
   projector answers again after about 2 seconds.
 - **Long standby:** after more than 24 hours it sometimes does not wake at
