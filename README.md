@@ -2,8 +2,8 @@
 
 Local control of Valerion (AWOL Vision) projectors from Home Assistant over **AWOL Link**, the projector's own network control protocol. No cloud, no account, nothing leaves your network.
 
-> **Special thanks to Michael Konieczki, creator of [VMote](https://play.google.com/store/apps/details?id=com.mkonieczki.vmote).**
-> VMote is the unofficial remote for Valerion projectors, on Android and now on iPhone, and the proof that full local control was possible. Michael supported this project from the start and generously shared the hard-won details of how the projector really behaves on the wire (the security-code handshake, the single-session limit, Wake-on-LAN, which settings are locked in which picture format). The design of this integration, in particular the remote card and its tabs, is inspired by VMote. Without his generosity this integration would have taken far longer to get right. If you have an Android phone or an iPhone, go get VMote.
+> **Special thanks to Michael Konieczki, creator of VMote** ([Android](https://play.google.com/store/apps/details?id=com.mkonieczki.vmote), [iPhone and iPad](https://apps.apple.com/app/vmote-projector-remote/id6834610486)).
+> VMote is the unofficial remote for Valerion projectors, on Android, iPhone and iPad, and the proof that full local control was possible. Michael supported this project from the start and generously shared the hard-won details of how the projector really behaves on the wire (the security-code handshake, the single-session limit, Wake-on-LAN, which settings are locked in which picture format). The design of this integration, in particular the remote card and its tabs, is inspired by VMote. Without his generosity this integration would have taken far longer to get right. If you have an Android phone, an iPhone or an iPad, go get VMote.
 
 Thanks also to [tinogo's Unfolded Circle driver](https://github.com/tinogo/uc-intg-awol-valerion), which served as a second reference for the protocol behaviour.
 
@@ -363,7 +363,7 @@ Please include in an issue: Home Assistant version, integration version, project
 
 ## Related projects
 
-- [VMote](https://play.google.com/store/apps/details?id=com.mkonieczki.vmote), the Android and iPhone remote by Michael Konieczki
+- VMote by Michael Konieczki, the remote for [Android](https://play.google.com/store/apps/details?id=com.mkonieczki.vmote), [iPhone and iPad](https://apps.apple.com/app/vmote-projector-remote/id6834610486)
 - [tinogo/uc-intg-awol-valerion](https://github.com/tinogo/uc-intg-awol-valerion), AWOL Link for Unfolded Circle remotes
 - [Official AWOL Link article](https://support.valerion.com/hc/en-us/articles/17088458288143-What-is-AWOL-Link) with the command list
 
