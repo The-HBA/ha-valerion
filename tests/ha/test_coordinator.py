@@ -442,6 +442,47 @@ async def test_power_off_full_from_options(
     assert mock_config_entry.runtime_data.data.power == PowerState.OFF
 
 
+async def test_power_off_while_starting_retries(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    # Standby is refused with ERR2 for a moment after power-on, then accepted.
+    projector.starting_for = 0.3
+    await coordinator.async_power_on()
+    projector.received.clear()
+    with patch(f"{COORDINATOR}.POWER_ON_RETRY", timedelta(seconds=0.1)):
+        await coordinator.async_power_off()
+    assert projector.received.count("%1POWR 0") > 1
+    assert coordinator.data.power == PowerState.STANDBY
+    assert coordinator.update_interval == INTERVAL_TRANSITION
+
+
+async def test_power_off_while_starting_times_out(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    projector.starting_for = 60
+    await coordinator.async_power_on()
+    with (
+        patch(f"{COORDINATOR}.POWER_ON_RETRY", timedelta(seconds=0.05)),
+        patch(f"{COORDINATOR}.POWER_OFF_TIMEOUT", timedelta(seconds=0.2)),
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await coordinator.async_power_off()
+    assert err.value.translation_key == "power_off_not_accepted"
+    assert coordinator.data.power != PowerState.STANDBY
+
+
+async def test_full_power_off_err2_not_retried(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    # The Pro2 refuses %1POWR 2 for good (LESSONS L10): one try, the plain error.
+    projector.refused["%1POWR"] = "ERR2"
+    projector.received.clear()
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_power_off(full=True)
+    assert err.value.translation_key == "command_rejected"
+    assert projector.received.count("%1POWR 2") == 1
+
+
 async def test_power_on_when_already_warming_up(
     hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
 ) -> None:

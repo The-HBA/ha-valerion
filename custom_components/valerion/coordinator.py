@@ -34,6 +34,7 @@ from .const import (
     INTERVAL_TRANSITION,
     NAME,
     POWER_OFF_MODE_FULL,
+    POWER_OFF_TIMEOUT,
     POWER_ON_RETRY,
     POWER_ON_TIMEOUT,
     SILENT_POLLS_BEFORE_STANDBY,
@@ -726,11 +727,42 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
             mode = self.config_entry.options.get(CONF_POWER_OFF_MODE, DEFAULT_POWER_OFF_MODE)
             full = mode == POWER_OFF_MODE_FULL
         target = PowerState.OFF if full else PowerState.STANDBY
-        await self.async_press_key(protocol.POWER, target)
+        if target == PowerState.STANDBY:
+            await self._async_standby()
+        else:
+            await self.async_press_key(protocol.POWER, target)
         self._values[protocol.POWER.code] = target
         self._forget_volatile()
         self._last_power = target
         self._begin_transition()
+
+    async def _async_standby(self) -> None:
+        """Send ``%1POWR 0``, retrying while the projector is still starting.
+
+        Right after power-on the projector can refuse standby with ERR2 or
+        ERR3 (seen 2026-12-02; cause not proven). Retry every few seconds
+        until it accepts or ``POWER_OFF_TIMEOUT`` passes. ``%1POWR 2`` is
+        never retried: the Pro2 refuses it for good with ERR2.
+        """
+        loop = self.hass.loop
+        deadline = loop.time() + POWER_OFF_TIMEOUT.total_seconds()
+        while True:
+            try:
+                await self.async_press_key(protocol.POWER, PowerState.STANDBY)
+            except HomeAssistantError as err:
+                cause = err.__cause__
+                refused = isinstance(cause, AwolLinkCommandError) and (
+                    cause.is_unavailable or cause.error == protocol.ERR_PARAMETER
+                )
+                if not refused:
+                    raise
+                if loop.time() >= deadline:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN, translation_key="power_off_not_accepted"
+                    ) from cause
+            else:
+                return
+            await asyncio.sleep(POWER_ON_RETRY.total_seconds())
 
     def _begin_transition(self) -> None:
         self._transition_until = self.hass.loop.time() + 60

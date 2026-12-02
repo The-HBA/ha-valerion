@@ -40,6 +40,8 @@ SILENT_POLLS_BEFORE_STANDBY: Final = 3
 #: How long turn_on keeps retrying after the Wake-on-LAN packet.
 POWER_ON_TIMEOUT: Final = timedelta(seconds=45)
 POWER_ON_RETRY: Final = timedelta(seconds=2)
+#: How long turn_off keeps retrying standby while the projector starts up.
+POWER_OFF_TIMEOUT: Final = timedelta(seconds=30)
 #: How often turn_on repeats the Wake-on-LAN packet while it waits.
 WOL_RESEND: Final = timedelta(seconds=6)
 

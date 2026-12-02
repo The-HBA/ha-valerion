@@ -343,6 +343,9 @@
     "command_rejected": {
       "message": "The projector rejected {command} with {error}. ERR2 means an invalid value, ERR3 means the setting is locked for the current picture format."
     },
+    "power_off_not_accepted": {
+      "message": "The projector did not go to standby. It may still be starting; try again in a minute."
+    },
     "power_on_timeout": {
       "message": "The projector did not wake up in time: {error}"
     },

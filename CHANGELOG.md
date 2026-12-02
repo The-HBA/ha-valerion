@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.1.2] - 2026-11-25
 
 ### Fixed
+- Switching off right after switching on: the projector can refuse standby (`ERR2`) while it starts. The integration now retries every 2 seconds for up to 30 seconds, then says so. Full power-off is never retried.
 - Focus sheet: the arrows are now Up and Down, as the projector's focus menu asks. They were Left and Right.
 - Zoom sheet: only Left and Right are shown, the keys the zoom menu uses. Up and Down did nothing.
 

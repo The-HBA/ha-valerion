@@ -46,11 +46,15 @@ class FakeProjector:
     reply_delay: float = 0.0
     #: Reply lines injected before the next real answer (unsolicited).
     unsolicited: list[str] = field(default_factory=list)
+    #: Seconds after a ``%1POWR 1`` during which ``%1POWR 0`` answers ERR2
+    #: (a projector that is still starting up). 0 turns the mode off.
+    starting_for: float = 0.0
     received: list[str] = field(default_factory=list)
     connections: int = 0
     greeted: int = 0
     _server: asyncio.Server | None = None
     _busy: asyncio.Lock = field(default_factory=asyncio.Lock)
+    _starting_until: float = 0.0
 
     async def start(self) -> None:
         """Start listening on an ephemeral port."""
@@ -118,8 +122,17 @@ class FakeProjector:
             writer.write(f"{self._reply(header, argument)}\r".encode())
             await writer.drain()
 
+    def _starting_error(self, argument: str) -> str | None:
+        """Refuse standby with ERR2 while the projector is "starting up"."""
+        now = asyncio.get_running_loop().time()
+        if argument == "1" and self.starting_for:
+            self._starting_until = now + self.starting_for
+        return "ERR2" if argument == "0" and now < self._starting_until else None
+
     def _reply(self, header: str, argument: str) -> str:
         error = "ERR3" if header in self.unavailable else None
+        if header == "%1POWR":
+            error = error or self._starting_error(argument)
         if argument != "?":
             error = error or self.refused.get(header)
         if error:

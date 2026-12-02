@@ -65,6 +65,8 @@ See `custom_components/valerion/lib/protocol.py` for the full list and
 - `%1POWR`: `0` standby, `1` on, `2` off. This differs from standard PJLink.
   The VisionMaster Pro2 (firmware V02.01.00E.Q0718) refuses `%1POWR 2`
   with `ERR2` (2026-10-31), so it has no full off over AWOL Link.
+  `%1POWR 0` was refused with `ERR2` right after power-on (2026-12-02); the
+  cause is not proven (warm-up is the guess). The integration retries it.
 - `%1AVMT`: `21` mute, `20` unmute. Audio only; the picture cannot be blanked.
 - `%3PICL ?` lists the picture modes valid for the current signal; `%3PICT`
   sets one by its exact name (`HDR Theater`, `PC/Game`, `FILMMAKER MODE`).
