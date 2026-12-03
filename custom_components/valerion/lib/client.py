@@ -12,7 +12,10 @@ Circle driver:
   The client reports that as :class:`AwolLinkUnresponsiveError`.
 * With a security code the greeting is ``PJLINK 1 <random>``; the client
   answers with ``md5(code + random)`` on its own line and waits for
-  ``PJLINK 1 OK``.
+  ``PJLINK 1 OK``. If that gets ``PJLINK ERRA`` it tries the standard PJLink
+  form once on a new connection: ``md5(random + code)`` in front of the
+  first command (AWOL's Aetherion sheet). The form that works is tried
+  first next time.
 * Replies take roughly half a second. All sessions of one client are
   serialised through an ``asyncio.Lock``.
 """
@@ -38,12 +41,14 @@ from .protocol import (
     GREETING_PREFIX,
     AwolLinkProtocolError,
     Command,
+    Greeting,
     Response,
     auth_digest,
     decode_line,
     encode_line,
     parse_greeting,
     parse_response,
+    pjlink_digest,
 )
 
 if TYPE_CHECKING:
@@ -59,6 +64,16 @@ _POST_AUTH_DELAY: Final = 0.05
 _MAX_SKIPPED_LINES: Final = 10
 
 UnsolicitedCallback = Callable[[Response], None]
+
+#: Sign-in forms: the AWOL form (VisionMaster) and standard PJLink (Aetherion).
+AUTH_AWOL: Final = "awol"
+AUTH_PJLINK: Final = "pjlink"
+#: Harmless query sent behind the standard PJLink digest to test the code.
+_PJLINK_AUTH_QUERY: Final = "%1POWR ?"
+
+
+class _CodeRejectedError(AwolLinkAuthError):
+    """The projector answered ``PJLINK ERRA`` to one sign-in form."""
 
 
 class AwolLinkSession:
@@ -170,6 +185,8 @@ class AwolLinkClient:
         self.on_unsolicited = on_unsolicited
         self._lock = asyncio.Lock()
         self.last_greeting: str | None = None
+        #: Sign-in form that worked last (``"awol"`` or ``"pjlink"``); tried first.
+        self.auth_form: str = AUTH_AWOL
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AwolLinkSession]:
@@ -208,6 +225,36 @@ class AwolLinkClient:
             return self.last_greeting or ""
 
     async def _open(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        """Connect, read the greeting and sign in if the projector asks for it."""
+        forms = [self.auth_form, AUTH_PJLINK if self.auth_form == AUTH_AWOL else AUTH_AWOL]
+        for index, form in enumerate(forms):
+            reader, writer, greeting = await self._connect()
+            if not greeting.auth_required:
+                return reader, writer
+            try:
+                code, random_token = self._sign_in_inputs(greeting)
+                await self._authenticate(reader, writer, code, random_token, form)
+            except _CodeRejectedError as err:
+                await _close(writer)
+                if index:
+                    msg = f"security code rejected in both sign-in forms: {err}"
+                    raise AwolLinkAuthError(msg) from err
+                _LOGGER.debug("Sign-in form %s refused, trying %s", form, forms[1])
+                continue
+            except BaseException:
+                await _close(writer)
+                raise
+            if form != self.auth_form:
+                _LOGGER.debug("Sign-in form %s accepted", form)
+                self.auth_form = form
+            return reader, writer
+        msg = "unreachable"  # pragma: no cover
+        raise AssertionError(msg)  # pragma: no cover
+
+    async def _connect(
+        self,
+    ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Greeting]:
+        """Connect and read the greeting."""
         writer: asyncio.StreamWriter | None = None
         try:
             async with asyncio.timeout(self.timeout):
@@ -242,27 +289,33 @@ class AwolLinkClient:
                 msg = f"unexpected greeting from {self.host}: {text!r}"
                 raise AwolLinkProtocolError(msg)  # noqa: TRY301
             greeting = parse_greeting(text)
-            if greeting.auth_required:
-                await self._authenticate(reader, writer, greeting.random_token)
         except BaseException:
             await _close(writer)
             raise
-        return reader, writer
+        return reader, writer, greeting
 
-    async def _authenticate(
-        self,
-        reader: asyncio.StreamReader,
-        writer: asyncio.StreamWriter,
-        random_token: str | None,
-    ) -> None:
-        if random_token is None:
+    def _sign_in_inputs(self, greeting: Greeting) -> tuple[str, str]:
+        """Return the code and random token, or raise if signing in is impossible."""
+        if greeting.random_token is None:
             msg = "projector requires a security code (PJLINK ERRA)"
             raise AwolLinkAuthError(msg)
         if not self.security_code:
             msg = "projector requires a security code but none is configured"
             raise AwolLinkAuthError(msg)
-        digest = auth_digest(self.security_code, random_token)
-        writer.write(encode_line(digest))
+        return self.security_code, greeting.random_token
+
+    async def _authenticate(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        code: str,
+        random_token: str,
+        form: str,
+    ) -> None:
+        if form == AUTH_PJLINK:
+            writer.write(encode_line(pjlink_digest(code, random_token) + _PJLINK_AUTH_QUERY))
+        else:
+            writer.write(encode_line(auth_digest(code, random_token)))
         try:
             async with asyncio.timeout(self.timeout):
                 await writer.drain()
@@ -282,7 +335,7 @@ class AwolLinkClient:
         # not really open, the next command is answered with ERRA or not at all.
         if text.startswith(GREETING_AUTH_FAILED):
             msg = f"security code rejected: {text!r}"
-            raise AwolLinkAuthError(msg)
+            raise _CodeRejectedError(msg)
         await asyncio.sleep(_POST_AUTH_DELAY)
 
     def __repr__(self) -> str:

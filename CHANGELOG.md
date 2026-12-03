@@ -6,7 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.1.2] - 2026-11-25
+## [0.1.2] - 2026-12-04
+
+### Added
+- Security code on models that use the standard PJLink sign-in (reported on the Aetherion Max): if the projector refuses the code, the integration tries the standard form once. The form that works is remembered and shown in diagnostics. Not yet confirmed on a real Aetherion.
 
 ### Fixed
 - Home Assistant 2026.12: the integration failed to load, because Home Assistant removed the media player "standby" state. Standby now shows as off (the `power_state` attribute still says standby); the remote card still says "In standby". Works on older Home Assistant versions too.

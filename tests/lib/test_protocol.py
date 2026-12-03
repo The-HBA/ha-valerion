@@ -14,6 +14,7 @@ from custom_components.valerion.lib.protocol import (
     parse_command_line,
     parse_greeting,
     parse_response,
+    pjlink_digest,
 )
 
 
@@ -83,6 +84,16 @@ def test_parse_greeting() -> None:
     assert failed.random_token is None
     with pytest.raises(AwolLinkProtocolError):
         parse_greeting("HELLO")
+
+
+def test_pjlink_digest_matches_the_aetherion_sheet() -> None:
+    # AWOL's Aetherion sheet, "Authentication (Only for IP)": password AWOLLink,
+    # random 56bb589c. The sheet prints ...1533712; the last two characters
+    # look like a typo (found by Michael Konieczki, 2026-12-03).
+    digest = pjlink_digest("AWOLLink", "56bb589c")
+    assert digest == "228be001bff43f7c6ab43b31d15337e2"
+    assert digest[:30] == "228be001bff43f7c6ab43b31d1533712"[:30]
+    assert digest != auth_digest("AWOLLink", "56bb589c")
 
 
 def test_auth_digest_uses_code_then_random() -> None:

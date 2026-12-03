@@ -15,9 +15,15 @@ to be confirmed.
   its own line, then expect `PJLINK 1 OK`. `PJLINK ERRA` means refused, and the
   projector then closes the connection (seen on a VisionMaster Pro2, firmware
   V02.01.00E.Q0718, 2026-11-05). Other replies are logged at debug level, none
-  seen yet. (Standard PJLink would hash
-  `random + password` and prefix the digest to the first command; AWOL Link
-  does not accept that.)
+  seen yet. The VisionMaster Pro2 does not accept standard PJLink.
+- Fallback, from the PJLink specification and AWOL's Aetherion sheet, not yet
+  seen working on a projector: on `PJLINK ERRA` the client opens a new
+  connection and sends `md5(random + code)` directly in front of
+  `%1POWR ?`, with no `PJLINK 1 OK` step. The form that worked is tried first
+  next time; diagnostics show it as `auth_form`. The sheet's example (code
+  `AWOLLink`, random `56bb589c`) gives `228be001bff43f7c6ab43b31d15337e2`;
+  the sheet prints `...12` at the end, apparently a typo (found by Michael
+  Konieczki, 2026-12-03).
 - One control session at a time. A second TCP connection is accepted but
   never greeted until the first one closes.
 - Standby comes in (at least) two depths. In *light standby* the projector

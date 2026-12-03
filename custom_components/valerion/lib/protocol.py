@@ -271,3 +271,15 @@ def auth_digest(security_code: str, random_token: str) -> str:
     return hashlib.md5(  # noqa: S324 - mandated by the protocol
         f"{security_code}{random_token}".encode(ENCODING)
     ).hexdigest()
+
+
+def pjlink_digest(security_code: str, random_token: str) -> str:
+    """Return the standard PJLink digest, ``md5(random + code)``.
+
+    It goes in front of the first command, with no separator, and there is no
+    ``PJLINK 1 OK``. AWOL's Aetherion sheet shows this form; it has not yet
+    been seen working on a projector.
+    """
+    return hashlib.md5(  # noqa: S324 - mandated by the protocol
+        f"{random_token}{security_code}".encode(ENCODING)
+    ).hexdigest()

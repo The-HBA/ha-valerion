@@ -2,6 +2,7 @@
 # name: test_diagnostics
   dict({
     'coordinator': dict({
+      'auth_form': 'awol',
       'last_greeting': 'PJLINK 0 ',
       'last_update_success': True,
       'update_interval': '0:00:10',

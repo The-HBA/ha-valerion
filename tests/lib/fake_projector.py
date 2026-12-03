@@ -34,6 +34,11 @@ class FakeProjector:
 
     security_code: str | None = None
     random_token: str = "498e4a67"
+    #: Sign-in form the projector accepts: ``"awol"`` (md5(code + random) on
+    #: its own line, then ``PJLINK 1 OK``, like the Pro2) or ``"pjlink"``
+    #: (standard PJLink: md5(random + code) in front of the first command, as
+    #: AWOL's Aetherion sheet shows).
+    auth_form: str = "awol"
     #: Reply value per command header, e.g. {"%1POWR": "1"}.
     values: dict[str, str] = field(default_factory=dict)
     #: Headers that answer ERR3 on query or set.
@@ -80,39 +85,58 @@ class FakeProjector:
                 await reader.read()
                 return
             async with self._busy:  # one session at a time, like the hardware
-                if not await self._greet(reader, writer):
+                first = await self._greet(reader, writer)
+                if first is None:
                     return
-                await self._serve(reader, writer)
+                await self._serve(reader, writer, first)
         except ConnectionError, asyncio.IncompleteReadError:
             pass
         finally:
             writer.close()
 
-    async def _greet(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> bool:
+    async def _greet(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> str | None:
+        """Greet and check the code; return a command sent with the digest, or None if refused."""
         if self.security_code is None:
             # A VisionMaster Pro2 sends a trailing space (observed 2026-10-29).
             writer.write(b"PJLINK 0 \r")
             await writer.drain()
             self.greeted += 1
-            return True
+            return ""
         writer.write(f"PJLINK 1 {self.random_token}\r".encode())
         await writer.drain()
-        digest_line = (await reader.readuntil(b"\r")).decode().strip()
+        line = (await reader.readuntil(b"\r")).decode().strip()
+        if self.auth_form == "pjlink":
+            expected = hashlib.md5(  # noqa: S324
+                f"{self.random_token}{self.security_code}".encode()
+            ).hexdigest()
+            if line[:32] != expected or not line[32:]:
+                writer.write(b"PJLINK ERRA\r")
+                await writer.drain()
+                return None
+            self.greeted += 1
+            return line[32:]
         expected = hashlib.md5(  # noqa: S324
             f"{self.security_code}{self.random_token}".encode()
         ).hexdigest()
-        if digest_line != expected:
+        if line != expected:
             writer.write(b"PJLINK ERRA\r")
             await writer.drain()
-            return False
+            return None
         writer.write(b"PJLINK 1 OK\r")
         await writer.drain()
         self.greeted += 1
-        return True
+        return ""
 
-    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    async def _serve(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, first: str = ""
+    ) -> None:
         while True:
-            line = (await reader.readuntil(b"\r")).decode().strip("\r\n")
+            if first:
+                line, first = first, ""
+            else:
+                line = (await reader.readuntil(b"\r")).decode().strip("\r\n")
             self.received.append(line)
             header, _, argument = line.partition(" ")
             if self.reply_delay:

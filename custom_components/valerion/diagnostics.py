@@ -46,6 +46,7 @@ async def async_get_config_entry_diagnostics(
             "last_update_success": coordinator.last_update_success,
             "update_interval": str(coordinator.update_interval),
             "last_greeting": coordinator.client.last_greeting,
+            "auth_form": coordinator.client.auth_form,
         },
         "state": {
             "connection": data.connection,

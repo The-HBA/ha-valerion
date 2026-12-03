@@ -19,7 +19,7 @@ from custom_components.valerion.lib import (
     protocol,
 )
 
-from .fake_projector import FakeProjector
+from .fake_projector import DEFAULT_VALUES, FakeProjector
 
 
 def _client(fake: FakeProjector, **kwargs: object) -> AwolLinkClient:
@@ -95,6 +95,58 @@ async def test_wrong_security_code(secured_projector: FakeProjector) -> None:
     client = _client(secured_projector, security_code="0000")
     with pytest.raises(AwolLinkAuthError):
         await client.probe()
+
+
+async def test_pjlink_auth_fallback_accepted(caplog: pytest.LogCaptureFixture) -> None:
+    # An Aetherion-style projector: our form gets PJLINK ERRA, the standard
+    # PJLink form (digest in front of the first command) is accepted.
+    caplog.set_level(logging.DEBUG)
+    fake = FakeProjector(security_code="1234", auth_form="pjlink", values=dict(DEFAULT_VALUES))
+    await fake.start()
+    try:
+        client = _client(fake, security_code="1234")
+        assert await client.query(protocol.INPUT) == "31"
+        assert client.auth_form == "pjlink"
+        assert fake.connections == 2
+        assert fake.received[-1] == "%2INPT ?"
+    finally:
+        await fake.stop()
+    assert "pjlink" in caplog.text
+    assert protocol.pjlink_digest("1234", fake.random_token) not in caplog.text
+
+
+async def test_pjlink_auth_both_refused() -> None:
+    fake = FakeProjector(security_code="1234", auth_form="pjlink", values=dict(DEFAULT_VALUES))
+    await fake.start()
+    try:
+        client = _client(fake, security_code="0000")
+        with pytest.raises(AwolLinkAuthError):
+            await client.probe()
+        assert fake.connections == 2
+        assert client.auth_form == "awol"
+    finally:
+        await fake.stop()
+
+
+async def test_pjlink_auth_form_remembered() -> None:
+    fake = FakeProjector(security_code="1234", auth_form="pjlink", values=dict(DEFAULT_VALUES))
+    await fake.start()
+    try:
+        client = _client(fake, security_code="1234")
+        await client.probe()
+        assert fake.connections == 2
+        # Next session: the standard form first, one connection.
+        assert await client.query(protocol.POWER) == "1"
+        assert fake.connections == 3
+    finally:
+        await fake.stop()
+
+
+async def test_awol_auth_needs_one_connection(secured_projector: FakeProjector) -> None:
+    client = _client(secured_projector, security_code="1234")
+    await client.probe()
+    assert secured_projector.connections == 1
+    assert client.auth_form == "awol"
 
 
 async def test_missing_security_code(secured_projector: FakeProjector) -> None:

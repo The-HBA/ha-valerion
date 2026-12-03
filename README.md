@@ -74,7 +74,7 @@ AWOL documents AWOL Link for the VisionMaster Pro2, Pro, Max, Plus2 and Plus. On
 | --- | --- | --- | --- | --- | --- |
 | Tested with this integration | Yes | Not yet | One user report | One user report | Not yet |
 | Standby | Keeps answering; switches on without Wake-on-LAN | Leaves the network after about 20 s; needs Wake-on-LAN | Leaves the network after about 30 s; needs Wake-on-LAN | Leaves the network; switching on timed out (under investigation) | Unknown |
-| Security code | Yes | Not tested yet | Not tested yet | Reported as rejected (under investigation) | Unknown |
+| Security code | Yes | Not tested yet | Not tested yet | Rejected; standard PJLink sign-in added in v0.1.2, not tested yet | Unknown |
 | Aspect ratio | Yes | Yes | Unknown | Unknown | Unknown |
 | Motion enhancement | Yes, all except Film | Film works; others not reported | Unknown | Unknown | Unknown |
 | Lens shift menu | No (no motorised lens shift; the button hides itself) | Yes | No (the projector refuses it; the button hides itself) | Unknown | Unknown |
