@@ -83,6 +83,22 @@ describe("off and standby", () => {
     });
   }
 
+  test("off with power_state standby (Home Assistant 2026.12): shown as standby", async () => {
+    const { page } = await open({ power: "on" });
+    try {
+      await page.evaluate(() => {
+        const { hass } = window.card;
+        window.card.hass = window.fake.withState(hass, "media_player.visionmaster_pro2", "off", {
+          power_state: "standby",
+        });
+      });
+      assert.equal(await page.locator("valerion-card .notice").textContent(), "In standby. Turn it on to use the controls.");
+      assert.equal(await page.locator("valerion-card .vc-sub").textContent(), "Standby");
+    } finally {
+      await page.close();
+    }
+  });
+
   test("unavailable: power button disabled", async () => {
     const { page } = await open({ power: "unavailable" });
     try {

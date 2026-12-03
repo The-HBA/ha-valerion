@@ -26,7 +26,6 @@ from homeassistant.const import (
     SERVICE_VOLUME_UP,
     STATE_OFF,
     STATE_ON,
-    STATE_STANDBY,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
@@ -41,6 +40,7 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.valerion.const import DOMAIN
 from custom_components.valerion.coordinator import ValerionCoordinator
 from custom_components.valerion.lib import AwolLinkConnectionError
+from custom_components.valerion.media_player import _POWER_TO_STATE
 from tests.lib.fake_projector import FakeProjector
 
 from .conftest import ENTRY_ID, PROJECTOR_MAC, entity_id, poll, setup_entry
@@ -163,7 +163,9 @@ async def test_turn_off_and_on(
 ) -> None:
     await _call(hass, SERVICE_TURN_OFF)
     assert "%1POWR 0" in projector.received
-    assert _state(hass).state == STATE_STANDBY
+    # Home Assistant 2026.12 has no standby state: off, with power_state standby.
+    assert _state(hass).state == STATE_OFF
+    assert _state(hass).attributes["power_state"] == "standby"
     await hass.async_block_till_done(wait_background_tasks=True)
 
     await _call(hass, SERVICE_TURN_ON)
@@ -216,3 +218,13 @@ async def test_awol_link_off_is_unavailable(
     await projector.stop()
     await poll(hass, coordinator)
     assert _state(hass).state == STATE_UNAVAILABLE
+
+
+def test_states_exist_in_current_home_assistant() -> None:
+    """Every state the player reports exists in Home Assistant 2026.12.
+
+    Home Assistant 2026.12 removed ``MediaPlayerState.STANDBY``; the tests run
+    on an older release, so the allowed values are listed here.
+    """
+    allowed = {"off", "on", "idle", "playing", "paused", "buffering"}
+    assert {str(state) for state in _POWER_TO_STATE.values()} <= allowed

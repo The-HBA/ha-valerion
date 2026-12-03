@@ -64,7 +64,11 @@ class ValerionMediaPlayer(ValerionEntity, MediaPlayerEntity):
 
     @property
     def state(self) -> MediaPlayerState | None:
-        """Return on, standby or off; the projector has no playback state."""
+        """Return on or off; the projector has no playback state.
+
+        Standby is shown as off (Home Assistant 2026.12 removed the standby
+        state); the ``power_state`` attribute still says ``standby``.
+        """
         power = self.coordinator.data.power
         return _POWER_TO_STATE.get(power) if power is not None else None
 
@@ -167,6 +171,6 @@ def _source_name(code: str) -> str:
 
 _POWER_TO_STATE: dict[PowerState, MediaPlayerState] = {
     PowerState.ON: MediaPlayerState.ON,
-    PowerState.STANDBY: MediaPlayerState.STANDBY,
+    PowerState.STANDBY: MediaPlayerState.OFF,
     PowerState.OFF: MediaPlayerState.OFF,
 }

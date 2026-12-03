@@ -782,6 +782,16 @@ function ssTiming(text) {
   return { size: match[5] ? `${size} 3D` : size };
 }
 
+/**
+ * The player's state, with standby told apart from off. Home Assistant
+ * 2026.12 removed the media player "standby" state, so the integration now
+ * reports standby as "off" with the attribute power_state "standby".
+ */
+function powerState(player) {
+  if (player?.state === "off" && player.attributes?.power_state === "standby") return "standby";
+  return player?.state;
+}
+
 function statusHero(ctx) {
   const { player, isOn } = ctx;
   const hero = (kicker, big, sub, chips = []) =>
@@ -790,7 +800,7 @@ function statusHero(ctx) {
     }</section>`;
   if (!isOn) {
     const why = { off: "The projector is off.", standby: "The projector is in standby." };
-    return hero("Now playing", "Nothing", why[player?.state] || "The projector is not reachable.");
+    return hero("Now playing", "Nothing", why[powerState(player)] || "The projector is not reachable.");
   }
   const source = player.attributes.source;
   const kicker = source ? `Now playing on ${source}` : "Now playing";
@@ -2513,7 +2523,7 @@ class ValerionCard extends HTMLElement {
     const notice = this._notice(ctx);
     el.notice.hidden = !notice;
     el.noticeText.textContent = notice || "";
-    const noticeIcon = ["off", "standby"].includes(player?.state) ? "power" : "alert";
+    const noticeIcon = ["off", "standby"].includes(powerState(player)) ? "power" : "alert";
     if (el.noticeIcon.dataset.icon !== noticeIcon) {
       el.noticeIcon.dataset.icon = noticeIcon;
       el.noticeIcon.innerHTML = icon(noticeIcon, 20);
@@ -2536,7 +2546,9 @@ class ValerionCard extends HTMLElement {
   _stateLine(ctx) {
     const { hass, player } = ctx;
     if (!player) return "Not found";
-    const text = hass.formatEntityState
+    const text = powerState(player) === "standby" && player.state === "off"
+      ? "Standby"
+      : hass.formatEntityState
       ? hass.formatEntityState(player)
       : player.state.charAt(0).toUpperCase() + player.state.slice(1);
     const source = player.attributes.source;
@@ -2546,7 +2558,7 @@ class ValerionCard extends HTMLElement {
   _notice(ctx) {
     const { player } = ctx;
     if (!player) return "Projector not found. Choose it again in the card settings.";
-    switch (player.state) {
+    switch (powerState(player)) {
       case "on":
         return "";
       case "off":
