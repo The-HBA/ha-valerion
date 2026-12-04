@@ -121,6 +121,7 @@ def test_round_trip_through_json() -> None:
             {"hdr": "no_signal", "picture_mode": "Standard", "code": protocol.ASPECT_RATIO.code},
         ],
         "unsupported": [LENS_SHIFT],
+        "refused": [],
     }
     restored = LockTable.from_dict(stored)
     assert restored.firmware == table.firmware
@@ -163,3 +164,31 @@ def test_from_dict_tolerates_missing_and_malformed_data() -> None:
     )
     assert restored.firmware is None
     assert restored.learned == (LearnedLock("sdr", "Vivid", LASER),)
+
+
+def test_refused_value_learned() -> None:
+    table = LockTable("V1")
+    assert table.mark_refused(MOTION, "2")
+    assert not table.mark_refused(MOTION, "2")
+    assert table.refused == {(MOTION, "2")}
+    stored = json.loads(json.dumps(table.as_dict()))
+    assert stored["refused"] == [{"code": MOTION, "value": "2"}]
+    assert LockTable.from_dict(stored).refused == {(MOTION, "2")}
+    # Old store files have no refused values and load unchanged.
+    assert LockTable.from_dict({"firmware": "V1", "learned": []}).refused == frozenset()
+    assert LockTable.from_dict({"refused": [{"code": MOTION}, 5]}).refused == frozenset()
+    assert table.clear()
+    assert table.refused == frozenset()
+
+
+def test_refused_value_cleared_on_firmware() -> None:
+    table = LockTable("V1", refused=((MOTION, "2"),))
+    assert table.check_firmware("V2")
+    assert table.refused == frozenset()
+
+
+def test_refused_value_not_learned_for_aspect() -> None:
+    table = LockTable()
+    assert not table.mark_refused(ASPECT_RATIO, "4")
+    assert not table.mark_refused(protocol.COLOR_TEMPERATURE.code, "3")
+    assert table.refused == frozenset()

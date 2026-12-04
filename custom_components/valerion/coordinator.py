@@ -187,6 +187,8 @@ class ProjectorData:
     locked: frozenset[str] = frozenset()
     #: Command codes this projector does not support (learned, see ``_MENU_CODES``).
     unsupported: frozenset[str] = frozenset()
+    #: (command code, value) pairs this projector refuses with ERR2 (learned).
+    refused: frozenset[tuple[str, str]] = frozenset()
     identity: DeviceIdentity = field(default_factory=DeviceIdentity)
     signal: SignalInfo | None = None
     picture_modes: tuple[str, ...] = ()
@@ -379,9 +381,11 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
     def _apply_identity(self) -> None:
         identity = _identity_from_values(self._values)
         self._identity_loaded = True
-        had_locks = bool(self._locks.learned or self._locks.unsupported)
+        had_locks = bool(self._locks.learned or self._locks.unsupported or self._locks.refused)
         if self._locks.check_firmware(identity.firmware):
-            if had_locks and not (self._locks.learned or self._locks.unsupported):
+            if had_locks and not (
+                self._locks.learned or self._locks.unsupported or self._locks.refused
+            ):
                 _LOGGER.info("Firmware changed to %s; learned locks cleared", identity.firmware)
             self._save_locks()
         if identity != self._identity:
@@ -483,6 +487,7 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
             unavailable=frozenset(self._unavailable),
             locked=self._current_locks(),
             unsupported=self._locks.unsupported,
+            refused=self._locks.refused,
             identity=self._identity,
             signal=SignalInfo.parse(signal_raw) if signal_raw is not None else None,
             picture_modes=tuple(split_picture_mode_list(picl_raw)) if picl_raw else (),
@@ -553,6 +558,8 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
                 except AwolLinkCommandError as err:
                     if err.is_unavailable:
                         self._learn_lock(command, value)
+                    elif err.error == protocol.ERR_PARAMETER:
+                        self._learn_refused(command, value)
                     raise
                 try:
                     self._values[command.code] = await session.query(command)
@@ -588,6 +595,24 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
             )
             self._save_locks()
             self._publish()
+
+    def _learn_refused(self, command: Command, value: str | int) -> None:
+        """Remember that the projector answers ERR2 to this value of ``command``.
+
+        Only while the projector is on, and never for the value it already
+        shows: in standby or with a stale reading a refusal says little about
+        the model.
+        """
+        if (
+            self.data is None
+            or not self.data.is_on
+            or self._values.get(command.code) == str(value)
+            or not self._locks.mark_refused(command.code, str(value))
+        ):
+            return
+        _LOGGER.info("Learned that this projector refuses %s %s", command.code, value)
+        self._save_locks()
+        self._publish()
 
     def _learn_unsupported(self, code: str) -> bool:
         """Remember that this projector lacks a menu; return True if newly learned.
@@ -783,6 +808,7 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
                 unavailable=frozenset(self._unavailable),
                 locked=self._current_locks(),
                 unsupported=self._locks.unsupported,
+                refused=self._locks.refused,
                 signal=(
                     SignalInfo.parse(self._values[protocol.SIGNAL_INFO.code])
                     if protocol.SIGNAL_INFO.code in self._values

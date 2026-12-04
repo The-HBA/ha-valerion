@@ -5,6 +5,10 @@ The projector answers a query for a locked setting normally (gamma reads
 is refused with ``ERR3``. This module combines locks known in advance with
 locks learned from such refusals, so a controller can show a locked setting
 as unavailable before anyone tries to change it.
+
+A few settings are refused with ``ERR2`` for one value only (Film motion on
+the Pro2, enhanced black level Low to High on the Aetherion Max). Those
+refused values are learned too, so a select can stop offering them.
 """
 
 from __future__ import annotations
@@ -40,6 +44,18 @@ KNOWN_3D_LOCKS: Final = frozenset(
     {
         protocol.ASPECT_RATIO.code,
         protocol.MOTION_ENHANCEMENT.code,
+        protocol.DYNAMIC_TONE_MAPPING.code,
+    }
+)
+
+#: Settings whose ERR2 on a set means "this model has no such value" and
+#: is learned as a refused value. Aspect ratio (ERR2 means no signal) and
+#: color temperature (ERR2 means the menu language, L15) are never learned.
+REFUSABLE: Final = frozenset(
+    {
+        protocol.ENHANCED_BLACK_LEVEL.code,
+        protocol.MOTION_ENHANCEMENT.code,
+        protocol.GAMMA.code,
         protocol.DYNAMIC_TONE_MAPPING.code,
     }
 )
@@ -95,11 +111,13 @@ class LockTable:
         firmware: str | None = None,
         learned: tuple[LearnedLock, ...] = (),
         unsupported: tuple[str, ...] = (),
+        refused: tuple[tuple[str, str], ...] = (),
     ) -> None:
         """Initialize the table."""
         self.firmware = firmware
         self._learned: set[LearnedLock] = set(learned)
         self._unsupported: set[str] = set(unsupported)
+        self._refused: set[tuple[str, str]] = set(refused)
 
     @property
     def learned(self) -> tuple[LearnedLock, ...]:
@@ -110,6 +128,21 @@ class LockTable:
     def unsupported(self) -> frozenset[str]:
         """Return the command codes this projector does not support."""
         return frozenset(self._unsupported)
+
+    @property
+    def refused(self) -> frozenset[tuple[str, str]]:
+        """Return the (command code, value) pairs this projector refuses with ERR2."""
+        return frozenset(self._refused)
+
+    def mark_refused(self, code: str, value: str) -> bool:
+        """Remember a refused value; return True if it was not known yet.
+
+        Only the settings in ``REFUSABLE`` are learned.
+        """
+        if code not in REFUSABLE or (code, value) in self._refused:
+            return False
+        self._refused.add((code, value))
+        return True
 
     def mark_unsupported(self, code: str) -> bool:
         """Remember an unsupported command; return True if it was not known yet."""
@@ -136,10 +169,14 @@ class LockTable:
         return True
 
     def clear(self) -> bool:
-        """Forget every learned lock and unsupported command; return True if there were any."""
-        had_locks = bool(self._learned or self._unsupported)
+        """Forget every learned lock, refused value and unsupported command.
+
+        Return True if there were any.
+        """
+        had_locks = bool(self._learned or self._unsupported or self._refused)
         self._learned.clear()
         self._unsupported.clear()
+        self._refused.clear()
         return had_locks
 
     def check_firmware(self, firmware: str | None) -> bool:
@@ -164,6 +201,7 @@ class LockTable:
                 for lock in self.learned
             ],
             "unsupported": sorted(self._unsupported),
+            "refused": [{"code": code, "value": value} for code, value in sorted(self._refused)],
         }
 
     @classmethod
@@ -181,8 +219,15 @@ class LockTable:
             except KeyError, TypeError:
                 continue
         unsupported = data.get("unsupported")
+        refused: list[tuple[str, str]] = []
+        for item in data.get("refused") or ():
+            try:
+                refused.append((str(item["code"]), str(item["value"])))
+            except KeyError, TypeError:
+                continue
         return cls(
             firmware if isinstance(firmware, str) else None,
             tuple(learned),
             tuple(str(code) for code in unsupported) if isinstance(unsupported, list) else (),
+            tuple(refused),
         )

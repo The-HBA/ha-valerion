@@ -25,6 +25,8 @@
           'picture_mode': 'HDR Theater',
         }),
       ]),
+      'refused': list([
+      ]),
       'unsupported': list([
       ]),
     }),

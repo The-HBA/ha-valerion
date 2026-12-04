@@ -5,6 +5,8 @@ of values. Each setting belongs to the active picture mode, and some are
 locked for the current signal (gamma presets in SDR only, dynamic tone
 mapping in HDR10 only); a locked setting shows as unavailable, including
 one the projector refused earlier for the same signal format and mode.
+A value the projector refused with an error (Film motion on the Pro2) is
+no longer offered, until *Forget learned locks* or a firmware change.
 """
 
 from __future__ import annotations
@@ -181,7 +183,12 @@ class ValerionSettingSelect(ValerionEntity, SelectEntity):
     @property
     def options(self) -> list[str]:
         """Return the settable values, plus a read-only value the projector reports."""
-        options = [_option(value) for value in self._settable]
+        refused = {
+            value
+            for code, value in self.coordinator.data.refused
+            if code == self.entity_description.command.code
+        }
+        options = [_option(value) for value in self._settable if value.value not in refused]
         current = self.current_option
         if current and current not in options:
             options.append(current)

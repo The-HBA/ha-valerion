@@ -152,6 +152,21 @@ async def test_refused_value_is_explained(
     assert _state(hass, "motion_enhancement") == "off"
 
 
+async def test_refused_value_is_no_longer_offered(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    projector.refused["%3MOTN"] = "ERR2"
+    with pytest.raises(HomeAssistantError):
+        await _select(hass, "motion_enhancement", "film")
+    state = hass.states.get(entity_id(hass, SELECT_DOMAIN, "motion_enhancement"))
+    assert "film" not in state.attributes[ATTR_OPTIONS]
+    assert "smooth" in state.attributes[ATTR_OPTIONS]
+
+    await coordinator.async_forget_locks()
+    state = hass.states.get(entity_id(hass, SELECT_DOMAIN, "motion_enhancement"))
+    assert "film" in state.attributes[ATTR_OPTIONS]
+
+
 async def test_locked_setting_becomes_unavailable(
     hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
 ) -> None:

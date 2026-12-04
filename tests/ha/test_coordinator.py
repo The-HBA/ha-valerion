@@ -291,6 +291,7 @@ async def test_refused_setting_is_learned_and_forgotten(
         "firmware": "V02.01.00E.Q0718",
         "learned": [{"hdr": "hdr10", "picture_mode": "HDR Theater", "code": "LASL"}],
         "unsupported": [],
+        "refused": [],
     }
 
     # Only for this signal format and picture mode.
@@ -675,3 +676,52 @@ async def test_set_without_read_back_keeps_sent_value(
     with patch.object(projector, "_reply", side_effect=reply):
         await coordinator.async_send(protocol.ASPECT_RATIO, 4)
     assert coordinator.data.value(protocol.ASPECT_RATIO) == "4"
+
+
+async def test_refused_value_learned(
+    hass: HomeAssistant,
+    projector: FakeProjector,
+    coordinator: ValerionCoordinator,
+    hass_storage: dict[str, Any],
+) -> None:
+    # The Pro2 has no Film motion mode: ERR2 on that value only.
+    projector.refused["%3MOTN"] = "ERR2"
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_send(protocol.MOTION_ENHANCEMENT, 2)
+    assert coordinator.data.refused == frozenset({("MOTN", "2")})
+
+    await _save_locks(hass)
+    assert hass_storage[LOCK_STORE]["data"]["refused"] == [{"code": "MOTN", "value": "2"}]
+
+    await coordinator.async_forget_locks()
+    assert coordinator.data.refused == frozenset()
+    await _save_locks(hass)
+    assert hass_storage[LOCK_STORE]["data"]["refused"] == []
+
+
+async def test_refused_value_cleared_on_firmware(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    projector.refused["%3MOTN"] = "ERR2"
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_send(protocol.MOTION_ENHANCEMENT, 2)
+    assert coordinator.data.refused
+
+    projector.values["%2SVER"] = "V02.02.00E.Q0801 83 OEM01.0.0.0"
+    projector.values["%1POWR"] = "0"
+    await poll(hass, coordinator)
+    projector.values["%1POWR"] = "1"
+    await poll(hass, coordinator)
+    assert coordinator.data.refused == frozenset()
+
+
+async def test_refused_value_not_learned_for_aspect(
+    hass: HomeAssistant, projector: FakeProjector, coordinator: ValerionCoordinator
+) -> None:
+    # ERR2 on the aspect ratio means no signal; on color temperature the menu language.
+    projector.refused["%3ASPR"] = "ERR2"
+    projector.refused["%3CLTP"] = "ERR2"
+    for command, value in ((protocol.ASPECT_RATIO, 4), (protocol.COLOR_TEMPERATURE, 3)):
+        with pytest.raises(HomeAssistantError):
+            await coordinator.async_send(command, value)
+    assert coordinator.data.refused == frozenset()
