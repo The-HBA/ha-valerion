@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-04
+
+### Added
+- Diagnostics now record the outcome of the last switch-on: the result, how many seconds it took and the last error.
+
+### Changed
+- VisionMaster Max and Aetherion Max wake over Wi-Fi only, even when they run on Ethernet. The setup texts and the README now say to set up Wi-Fi once and enter the Wi-Fi MAC address.
+
+### Fixed
+- When the projector refuses a value for enhanced black level, motion enhancement, gamma or dynamic tone mapping (`ERR2`), the integration remembers it and the select no longer offers that value. *Forget learned locks* or a firmware change clears it.
+
 ## [0.1.2] - 2026-12-04
 
 ### Added
