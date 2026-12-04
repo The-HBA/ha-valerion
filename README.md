@@ -73,7 +73,7 @@ AWOL documents AWOL Link for the VisionMaster Pro2, Pro, Max, Plus2 and Plus. On
 | | VisionMaster Pro2 | VisionMaster Max | VisionMaster Plus2 | Aetherion Max | Other models |
 | --- | --- | --- | --- | --- | --- |
 | Tested with this integration | Yes | Not yet | One user report | One user report | Not yet |
-| Standby | Keeps answering; switches on without Wake-on-LAN | Leaves the network after about 20 s; needs Wake-on-LAN | Leaves the network after about 30 s; needs Wake-on-LAN | Leaves the network; switching on timed out (under investigation) | Unknown |
+| Standby | Keeps answering; switches on without Wake-on-LAN | Leaves the network after about 20 s; needs Wake-on-LAN, Wi-Fi MAC only | Leaves the network after about 30 s; needs Wake-on-LAN | Leaves the network; needs Wake-on-LAN, Wi-Fi MAC only (set up Wi-Fi once) | Unknown |
 | Security code | Yes | Not tested yet | Not tested yet | Rejected; standard PJLink sign-in added in v0.1.2, not tested yet | Unknown |
 | Aspect ratio | Yes | Yes | Unknown | Unknown | Unknown |
 | Motion enhancement | Yes, all except Film | Film works; others not reported | Unknown | Unknown | Unknown |
@@ -95,6 +95,7 @@ On the projector:
 2. Set the menu language to **English (US)**. In other languages the projector refuses Warm 1 and Warm 2 color temperature (firmware bug).
 3. Give the projector a fixed IP address in your router.
 4. Note the MAC address of the connection the projector uses. It is needed to switch the projector on from deep standby. **All Settings > System > About > Status** shows the Wi-Fi address. For Ethernet, see your router's list of connected devices.
+   - VisionMaster Max and Aetherion Max wake over Wi-Fi only, even when they run on Ethernet. Set up Wi-Fi on the projector once and enter the Wi-Fi MAC address. The Ethernet address does nothing on these models.
 
 ## Installation
 

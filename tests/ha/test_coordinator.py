@@ -529,6 +529,8 @@ async def test_power_on_sends_wake_on_lan(
     assert "%1POWR 1" in projector.received
     assert coordinator.last_wake is not None
     assert coordinator.last_wake["sent_to"] == ["broadcast", "projector"]
+    assert coordinator.last_wake["result"] == "answered"
+    assert isinstance(coordinator.last_wake["seconds"], float)
 
 
 async def test_power_on_wakes_both_macs(hass: HomeAssistant, projector: FakeProjector) -> None:
@@ -581,6 +583,9 @@ async def test_power_on_timeout_with_mac(
     ):
         await coordinator.async_power_on()
     assert err.value.translation_key == "power_on_timeout"
+    assert coordinator.last_wake is not None
+    assert coordinator.last_wake["result"] == "timeout"
+    assert coordinator.last_wake["last_error"]
 
 
 async def test_power_on_without_mac_explains_it(

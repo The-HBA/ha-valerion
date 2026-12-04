@@ -16,8 +16,8 @@
           "host": "The projector's IP address on your network. Give it a fixed address (DHCP reservation) in your router.",
           "port": "Leave at 4352 unless you changed it on the projector.",
           "security_code": "Only if you set a security code in the AWOL Link menu. Leave empty otherwise.",
-          "mac": "Needed to switch the projector on from standby (Wake-on-LAN) when it uses Wi-Fi. Find it under All Settings > System > About > Status. Optional: it can be added later with the settings (gear) button of the projector's entry.",
-          "mac_ethernet": "Needed to switch the projector on from standby when it uses Ethernet. The Status page may only show the Wi-Fi address. Your router's list of connected devices shows the address in use. Optional, like the Wi-Fi address."
+          "mac": "Needed to switch the projector on from standby (Wake-on-LAN) when it uses Wi-Fi. VisionMaster Max and Aetherion Max wake over Wi-Fi only, even when they run on Ethernet: set up Wi-Fi on the projector once and enter its Wi-Fi address here. Find it under All Settings > System > About > Status. Optional: it can be added later with the settings (gear) button of the projector's entry.",
+          "mac_ethernet": "Only for models that wake over Ethernet. VisionMaster Max and Aetherion Max do not: use the Wi-Fi address for them. The Status page may only show the Wi-Fi address. Your router's list of connected devices shows the address in use. Optional, like the Wi-Fi address."
         }
       },
       "pick_projector": {
@@ -107,8 +107,8 @@
           "show_panel": "Show in sidebar"
         },
         "data_description": {
-          "mac": "Used to switch the projector on from standby with Wake-on-LAN when it uses Wi-Fi. Find it under All Settings > System > About > Status. Recommended for every model: switching on then also works when the projector has left the network in standby. Leave empty to remove it.",
-          "mac_ethernet": "The same for a projector on Ethernet. The Status page may only show the Wi-Fi address. Your router's list of connected devices shows the address in use. Leave empty to remove it.",
+          "mac": "Used to switch the projector on from standby with Wake-on-LAN when it uses Wi-Fi. VisionMaster Max and Aetherion Max wake over Wi-Fi only, even on Ethernet: set up Wi-Fi once and enter this address. Find it under All Settings > System > About > Status. Recommended for every model: switching on then also works when the projector has left the network in standby. Leave empty to remove it.",
+          "mac_ethernet": "The same, only for models that wake over Ethernet (not the VisionMaster Max or Aetherion Max). The Status page may only show the Wi-Fi address. Your router's list of connected devices shows the address in use. Leave empty to remove it.",
           "status_notifications": "Home Assistant reads the projector as soon as the power or input changes, instead of at the next poll. Also needed on the projector: under All Settings > Inputs > External Inputs > AWOL Link > Status Notification, enter {address}. Across networks (VLANs), the router must allow UDP port 4352 from the projector to Home Assistant.",
           "show_panel": "Adds a Projector page with the remote to the sidebar. The page is shared by all projectors and stays while one of them has this on."
         }

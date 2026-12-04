@@ -46,7 +46,7 @@ async def test_diagnostics(
 
     diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
     # The fake projector listens on a random port, and the wake time changes.
-    assert diagnostics == snapshot(exclude=props("port", "time"))
+    assert diagnostics == snapshot(exclude=props("port", "time", "seconds"))
     assert diagnostics["entry"]["data"]["host"] == "**REDACTED**"
     assert diagnostics["state"]["identity"]["name"] == "**REDACTED**"
     assert diagnostics["state"]["values"]["NAME"] == "**REDACTED**"
@@ -90,3 +90,42 @@ async def test_diagnostics_never_show_a_mac(
     text = json.dumps(diagnostics)
     assert "00:00:5e" not in text
     assert diagnostics["wake_on_lan"]["mac_count"] == 2
+
+
+async def test_diagnostics_wake_outcome(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    coordinator: ValerionCoordinator,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    host = coordinator.client.host
+    coordinator.last_wake = {
+        "time": "now",
+        "result": "timeout",
+        "seconds": 45.0,
+        "last_error": f"timeout connecting to {host}:4352",
+    }
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
+
+    wake = diagnostics["wake_on_lan"]["last_wake"]
+    assert wake["result"] == "timeout"
+    assert wake["seconds"] == 45.0
+    assert wake["last_error"] == "timeout connecting to **REDACTED**:4352"
+    assert diagnostics["coordinator"]["auth_form"] == "awol"
+
+
+async def test_diagnostics_name_redacted(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    coordinator: ValerionCoordinator,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    name = coordinator.data.identity.name
+    assert name
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
+
+    assert diagnostics["state"]["identity"]["name"] == "**REDACTED**"
+    assert diagnostics["state"]["values"]["NAME"] == "**REDACTED**"
+    assert name not in json.dumps(diagnostics)

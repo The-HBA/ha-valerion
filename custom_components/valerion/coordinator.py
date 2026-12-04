@@ -689,7 +689,8 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
         """
         loop = self.hass.loop
         deadline = loop.time() + POWER_ON_TIMEOUT.total_seconds()
-        next_wake = loop.time()
+        started = loop.time()
+        next_wake = started
         last_error: Exception | None = None
         while True:
             if self.macs and loop.time() >= next_wake:
@@ -699,16 +700,20 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
             try:
                 async with self.client.session() as session:
                     await session.send(protocol.POWER, PowerState.ON)
+                self._record_wake_outcome("answered", loop.time() - started, None)
                 break
             except AwolLinkAuthError as err:
                 raise self._auth_failed(err) from err
             except AwolLinkCommandError as err:
                 if err.is_unavailable:
-                    break  # already on or warming up
+                    # Already on or warming up: it answered.
+                    self._record_wake_outcome("answered", loop.time() - started, None)
+                    break
                 last_error = err
             except AwolLinkConnectionError as err:
                 last_error = err
             if loop.time() >= deadline:
+                self._record_wake_outcome("timeout", loop.time() - started, last_error)
                 if self.macs:
                     raise HomeAssistantError(
                         translation_domain=DOMAIN,
@@ -721,6 +726,19 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
                 ) from last_error
             await asyncio.sleep(POWER_ON_RETRY.total_seconds())
         self._begin_transition()
+
+    def _record_wake_outcome(self, result: str, seconds: float, error: Exception | None) -> None:
+        """Add how a switch-on ended to the last Wake-on-LAN record.
+
+        Only when packets were sent: without a MAC address there is nothing to report.
+        The error text is cleaned of the projector's address in the diagnostics.
+        """
+        if self.last_wake is None or not self.macs:
+            return
+        self.last_wake["result"] = result
+        self.last_wake["seconds"] = round(seconds, 1)
+        if error is not None:
+            self.last_wake["last_error"] = str(error)
 
     async def _async_wake(self, mac: str) -> None:
         """Send one Wake-on-LAN burst; a failure is logged, not raised.
