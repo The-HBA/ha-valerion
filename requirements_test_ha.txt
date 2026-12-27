@@ -3,3 +3,5 @@
 # (0.13.375 = Home Assistant 2026.10.4). It pins its own pytest versions,
 # so it is kept apart from requirements_dev.txt.
 pytest-homeassistant-custom-component==0.13.375
+# The plugin does not pin this; 10.x lacks a function its fixtures patch.
+habluetooth==7.1.3
