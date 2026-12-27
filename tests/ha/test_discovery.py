@@ -22,7 +22,12 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.valerion.config_flow import CONF_PROJECTOR, MANUAL_ENTRY
-from custom_components.valerion.const import CONF_SECURITY_CODE, CONF_ZEROCONF_ID, DOMAIN
+from custom_components.valerion.const import (
+    CONF_PREVIOUS_HOST,
+    CONF_SECURITY_CODE,
+    CONF_ZEROCONF_ID,
+    DOMAIN,
+)
 from custom_components.valerion.lib import (
     AwolLinkAuthError,
     AwolLinkConnectionError,
@@ -253,19 +258,56 @@ async def test_zeroconf_awol_link_off_setup_errors(
     assert result["step_id"] == step
 
 
+def _probe(*answering: str):
+    """Let AWOL Link answer only at the given addresses."""
+
+    async def probe(host: str) -> bool | None:
+        return False if host in answering else None
+
+    return patch("custom_components.valerion.config_flow._async_probe", side_effect=probe)
+
+
 async def test_zeroconf_known_projector_follows_new_address(hass: HomeAssistant) -> None:
     entry = _entry(unique_id=ZEROCONF_ID, data={CONF_HOST: OTHER_HOST, CONF_PORT: 4352})
     entry.add_to_hass(hass)
-    result = await _discover(hass, _announcement("192.0.2.30"))
+    with _probe("192.0.2.30"):
+        result = await _discover(hass, _announcement("192.0.2.30"))
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
-    assert entry.data == {CONF_HOST: "192.0.2.30", CONF_PORT: 4352}
+    assert entry.data == {
+        CONF_HOST: "192.0.2.30",
+        CONF_PORT: 4352,
+        CONF_PREVIOUS_HOST: OTHER_HOST,
+    }
+
+
+@pytest.mark.parametrize("answering", [(OTHER_HOST, "192.0.2.30"), (OTHER_HOST,), ()])
+async def test_zeroconf_keeps_the_address_unless_only_the_new_one_answers(
+    hass: HomeAssistant, answering: tuple[str, ...]
+) -> None:
+    entry = _entry(unique_id=ZEROCONF_ID)
+    entry.add_to_hass(hass)
+    with _probe(*answering):
+        result = await _discover(hass, _announcement("192.0.2.30"))
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == OTHER_HOST
+    # With nothing answering, the new address is remembered for later.
+    assert entry.data.get(CONF_PREVIOUS_HOST) == (None if answering else "192.0.2.30")
+
+
+async def test_zeroconf_never_takes_another_projectors_address(hass: HomeAssistant) -> None:
+    entry = _entry(unique_id=ZEROCONF_ID)
+    entry.add_to_hass(hass)
+    _entry(data={CONF_HOST: "192.0.2.30", CONF_PORT: 4352}).add_to_hass(hass)
+    with _probe("192.0.2.30", "192.0.2.31"):
+        await _discover(hass, _announcement("192.0.2.30", "192.0.2.31"))
+    assert entry.data[CONF_HOST] == "192.0.2.31"
 
 
 async def test_zeroconf_new_address_reloads_a_loaded_projector(hass: HomeAssistant) -> None:
     entry = _entry(unique_id=ZEROCONF_ID, state=ConfigEntryState.LOADED)
     entry.add_to_hass(hass)
-    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+    with _probe("192.0.2.30"), patch.object(hass.config_entries, "async_schedule_reload") as reload:
         result = await _discover(hass, _announcement("192.0.2.30"))
     assert result["reason"] == "already_configured"
     reload.assert_called_once_with(entry.entry_id)
@@ -295,7 +337,8 @@ async def test_zeroconf_learns_projector_set_up_by_hand(
     assert projector.connections == 1
 
     # Later the projector gets a new address and is still recognised.
-    result = await _discover(hass, _announcement("192.0.2.30"))
+    with _probe("192.0.2.30"):
+        result = await _discover(hass, _announcement("192.0.2.30"))
     assert result["reason"] == "already_configured"
     assert entry.data[CONF_HOST] == "192.0.2.30"
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1

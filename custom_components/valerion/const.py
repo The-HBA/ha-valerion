@@ -19,6 +19,9 @@ CONF_SHOW_PANEL: Final = "show_panel"
 #: Device ID from the Android TV Remote announcement (its ``bt`` property).
 #: Lets discovery recognise a projector set up by hand after its IP address changes.
 CONF_ZEROCONF_ID: Final = "zeroconf_id"
+#: The address used before the last automatic change. A projector with cable and
+#: Wi-Fi has one address each and drops one of them as it changes power state.
+CONF_PREVIOUS_HOST: Final = "previous_host"
 CONF_POWER_OFF_MODE: Final = "power_off_mode"
 CONF_BROADCAST_ADDRESS: Final = "broadcast_address"
 CONF_BROADCAST_PORT: Final = "broadcast_port"

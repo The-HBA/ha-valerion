@@ -24,6 +24,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.valerion.const import (
     CONF_MAC_ETHERNET,
     CONF_POWER_OFF_MODE,
+    CONF_PREVIOUS_HOST,
     DOMAIN,
     INTERVAL_IDLE,
     INTERVAL_ON,
@@ -31,7 +32,13 @@ from custom_components.valerion.const import (
     POWER_OFF_MODE_FULL,
 )
 from custom_components.valerion.coordinator import Connection, PowerState, ValerionCoordinator
-from custom_components.valerion.lib import AwolLinkConnectionError, Command, key_press, protocol
+from custom_components.valerion.lib import (
+    AwolLinkClient,
+    AwolLinkConnectionError,
+    Command,
+    key_press,
+    protocol,
+)
 from tests.lib.fake_projector import FakeProjector
 
 from .conftest import ENTRY_ID, PROJECTOR_MAC, poll, poll_settings, setup_entry
@@ -730,3 +737,57 @@ async def test_refused_value_not_learned_for_aspect(
         with pytest.raises(HomeAssistantError):
             await coordinator.async_send(command, value)
     assert coordinator.data.refused == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("previous_answers", "other_entry", "known_name"),
+    [
+        (True, False, "Living room"),
+        (False, False, "Living room"),
+        (True, True, "Living room"),
+        (True, False, "Bedroom"),
+    ],
+)
+async def test_unreachable_projector_goes_back_to_its_previous_address(
+    hass: HomeAssistant,
+    projector: FakeProjector,
+    previous_answers: bool,
+    other_entry: bool,
+    known_name: str,
+) -> None:
+    # Issue #8: it moved to Wi-Fi in standby, and Wi-Fi drops once Ethernet is back.
+    wifi, ethernet = "192.0.2.30", "127.0.0.1"
+    port = projector.port
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_HOST: wifi, CONF_PORT: port, CONF_PREVIOUS_HOST: ethernet},
+        version=1,
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        model="VisionMaster Pro2",
+        name=known_name,
+    )
+    if other_entry:
+        MockConfigEntry(domain=DOMAIN, data={CONF_HOST: ethernet}).add_to_hass(hass)
+    if not previous_answers:
+        await projector.stop()
+    client = AwolLinkClient(wifi, port)
+    coordinator = ValerionCoordinator(hass, entry, client, macs=())
+    with (
+        patch.object(client, "session", side_effect=AwolLinkConnectionError("gone")),
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+    ):
+        await coordinator.async_refresh()
+
+    assert coordinator.data.connection == Connection.UNREACHABLE
+    if previous_answers and not other_entry and known_name == "Living room":
+        assert entry.data[CONF_HOST] == ethernet
+        assert entry.data[CONF_PREVIOUS_HOST] == wifi
+        reload.assert_called_once_with(entry.entry_id)
+    else:
+        assert entry.data[CONF_HOST] == wifi
+        reload.assert_not_called()

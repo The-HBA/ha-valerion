@@ -16,8 +16,8 @@ to be confirmed.
   projector then closes the connection (seen on a VisionMaster Pro2, firmware
   V02.01.00E.Q0718, 2026-11-05). Other replies are logged at debug level, none
   seen yet. The VisionMaster Pro2 does not accept standard PJLink.
-- Fallback, from the PJLink specification and AWOL's Aetherion sheet, not yet
-  seen working on a projector: on `PJLINK ERRA` the client opens a new
+- Fallback, from the PJLink specification and AWOL's Aetherion sheet, seen
+  working on an Aetherion Max (user report, 2026-12-21): on `PJLINK ERRA` the client opens a new
   connection and sends `md5(random + code)` directly in front of
   `%1POWR ?`, with no `PJLINK 1 OK` step. The form that worked is tried first
   next time; diagnostics show it as `auth_form`. The sheet's example (code
@@ -76,6 +76,10 @@ See `custom_components/valerion/lib/protocol.py` for the full list and
 - `%1AVMT`: `21` mute, `20` unmute. Audio only; the picture cannot be blanked.
 - `%3PICL ?` lists the picture modes valid for the current signal; `%3PICT`
   sets one by its exact name (`HDR Theater`, `PC/Game`, `FILMMAKER MODE`).
+- Aetherion Max (user report, 2026-12-21): `%3ENBL ?` answers `4` when the
+  projector menu shows enhanced black level "on" and `0` for "off". `4` is not
+  in the official list (`0`..`3`). `%3VOLM ?` matches the on-screen volume on
+  the speaker and answers `ERR3` when a receiver is the output.
 - `%3GAMA`: `0`..`3` can be set (2.0, 2.2, 2.4, BT1886); `4` (SMPTE 2084)
   and `5` (HLG) only appear in HDR replies.
 - `%3MOTN`: the command sheet and the response sheet disagree; the response

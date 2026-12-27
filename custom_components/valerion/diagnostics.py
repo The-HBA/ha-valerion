@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.const import CONF_HOST, CONF_MAC
 
-from .const import CONF_MAC_ETHERNET, CONF_SECURITY_CODE, CONF_ZEROCONF_ID
+from .const import CONF_MAC_ETHERNET, CONF_PREVIOUS_HOST, CONF_SECURITY_CODE, CONF_ZEROCONF_ID
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 TO_REDACT = {
     CONF_HOST,
+    CONF_PREVIOUS_HOST,
     CONF_MAC,
     CONF_MAC_ETHERNET,
     CONF_SECURITY_CODE,

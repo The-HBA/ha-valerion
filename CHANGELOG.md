@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A projector with both cable and Wi-Fi no longer gets stuck on the address it has stopped using. The integration keeps an address that still answers, and goes back to the previous one when the new one disappears (issue #8).
+
 ## [0.1.3] - 2026-12-04
 
 ### Added

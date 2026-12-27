@@ -32,6 +32,7 @@ import probatio
 
 from .const import (
     CONF_MAC_ETHERNET,
+    CONF_PREVIOUS_HOST,
     CONF_SECURITY_CODE,
     CONF_SHOW_PANEL,
     CONF_STATUS_NOTIFICATIONS,
@@ -359,17 +360,7 @@ class ValerionConfigFlow(ConfigFlow, domain=DOMAIN):
         entries = self._async_current_entries(include_ignore=False)
         for entry in entries:
             if zeroconf_id in (entry.unique_id, entry.data.get(CONF_ZEROCONF_ID)):
-                # An announcement can list addresses of other devices too: keep a
-                # stored address that is still in the list.
-                if entry.data.get(CONF_HOST) not in addresses:
-                    changed = self.hass.config_entries.async_update_entry(
-                        entry, data={**entry.data, CONF_HOST: addresses[0]}
-                    )
-                    if changed and entry.state in (
-                        ConfigEntryState.LOADED,
-                        ConfigEntryState.SETUP_RETRY,
-                    ):
-                        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                await self._async_follow_address(entry, entries, addresses)
                 raise AbortFlow("already_configured")
         for entry in entries:
             if (host := entry.data.get(CONF_HOST)) in addresses:
@@ -378,6 +369,41 @@ class ValerionConfigFlow(ConfigFlow, domain=DOMAIN):
                         entry, data={**entry.data, CONF_ZEROCONF_ID: zeroconf_id}
                     )
                 raise AbortFlow("already_configured")
+
+    async def _async_follow_address(
+        self, entry: ConfigEntry, entries: list[ConfigEntry], addresses: list[str]
+    ) -> None:
+        """Store the address a known projector announces, if the current one is dead.
+
+        An announcement can list addresses of other devices too, so a stored
+        address still in the list or still answering stays. A projector with
+        cable and Wi-Fi announces both, and only one of them lasts (issue #8).
+        When nothing answers yet (the projector is asleep), the new address is
+        remembered as the previous one, which the coordinator tries later.
+        """
+        host = entry.data.get(CONF_HOST)
+        others = {
+            other.data.get(CONF_HOST) for other in entries if other.entry_id != entry.entry_id
+        }
+        candidates = [address for address in addresses if address not in others]
+        if host in addresses or not candidates:
+            return
+        if host and await _async_probe(host) is not None:
+            return
+        for address in candidates:
+            if await _async_probe(address) is not None:
+                break
+        else:
+            self.hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_PREVIOUS_HOST: candidates[0]}
+            )
+            return
+        data = {**entry.data, CONF_HOST: address}
+        if host:
+            data[CONF_PREVIOUS_HOST] = host
+        self.hass.config_entries.async_update_entry(entry, data=data)
+        if entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
     async def _async_connect_found(
         self, code: str | None, errors: dict[str, str]
@@ -549,7 +575,7 @@ def _with_connection(
     kept = {
         key: value
         for key, value in data.items()
-        if key not in (CONF_HOST, CONF_PORT, CONF_SECURITY_CODE)
+        if key not in (CONF_HOST, CONF_PORT, CONF_SECURITY_CODE, CONF_PREVIOUS_HOST)
     }
     return {**kept, **_connection_data(host, port, code)}
 

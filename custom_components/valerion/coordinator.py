@@ -15,7 +15,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_MAC
+from homeassistant.const import CONF_HOST, CONF_MAC
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_MAC_ETHERNET,
     CONF_POWER_OFF_MODE,
+    CONF_PREVIOUS_HOST,
     DEFAULT_POWER_OFF_MODE,
     DOMAIN,
     INTERVAL_IDLE,
@@ -47,6 +48,7 @@ from .lib import (
     AwolLinkClient,
     AwolLinkCommandError,
     AwolLinkConnectionError,
+    AwolLinkProtocolError,
     AwolLinkRefusedError,
     AwolLinkUnresponsiveError,
     Command,
@@ -323,12 +325,52 @@ class ValerionCoordinator(DataUpdateCoordinator[ProjectorData]):
         except AwolLinkRefusedError as err:
             return self._handle_refused(str(err))
         except AwolLinkConnectionError as err:
+            await self._async_try_previous_host()
             return self._handle_unreachable(str(err))
 
         self._silent_polls = 0
         self._last_power = power
         self._set_interval(power)
         return self._snapshot(Connection.ANSWERING, power)
+
+    async def _async_try_previous_host(self) -> None:
+        """Go back to the previous address if only that one answers (issue #8).
+
+        With cable and Wi-Fi the projector has two addresses and drops one as it
+        changes power state, without always announcing the other one again.
+        """
+        entry = self.config_entry
+        previous = entry.data.get(CONF_PREVIOUS_HOST)
+        if not previous or any(
+            other.data.get(CONF_HOST) == previous
+            for other in self.hass.config_entries.async_entries(DOMAIN)
+        ):
+            return
+        client = AwolLinkClient(previous, self.client.port, security_code=self.client.security_code)
+        # Another device may have taken that address since, so it has to report
+        # the same model and name as this projector did.
+        device = dr.async_get(self.hass).async_get_device_by_identifier(
+            (DOMAIN, self.device_id), entry.entry_id
+        )
+        if device is None:
+            return
+        try:
+            async with client.session() as session:
+                model = await session.query(protocol.MODEL)
+                name = await session.query(protocol.NAME)
+        except (
+            AwolLinkAuthError,
+            AwolLinkCommandError,
+            AwolLinkConnectionError,
+            AwolLinkProtocolError,
+        ):
+            return
+        if (model, name) != (device.model, device.name):
+            _LOGGER.debug("Another device answers at the previous address of %s", device.name)
+            return
+        data = {**entry.data, CONF_HOST: previous, CONF_PREVIOUS_HOST: entry.data[CONF_HOST]}
+        self.hass.config_entries.async_update_entry(entry, data=data)
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
     async def _poll_on(self, session: Any, wanted: set[str]) -> None:
         self._poll_counter += 1
